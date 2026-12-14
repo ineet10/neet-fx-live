@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neet-FX-Live — Real-Time Market Analytics</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/vendor/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">NFX</div>
+        <div>
+          <h1>Neet-FX-Live</h1>
+          <p class="subtitle">Real-Time Multi-Asset Market Analytics</p>
+        </div>
+      </div>
+
+      <div class="status-cluster">
+        <div class="status-pill" id="wsStatusPill" data-state="connecting">
+          <span class="status-dot"></span>
+          <span class="status-label" id="wsStatusText">Connecting...</span>
+        </div>
+
+        <div class="feed-badge" id="binanceBadge" data-state="connecting" title="Binance WebSocket Upstream">
+          <span class="badge-dot"></span>
+          <span>Binance: <strong id="binanceStatusText">Connecting</strong></span>
+        </div>
+
+        <div class="feed-badge" id="indianBadge" data-state="standby" title="TrueData / XTS Indian Market Adapter">
+          <span class="badge-dot"></span>
+          <span>NSE/MCX: <strong id="indianStatusText">Standby</strong></span>
+        </div>
+
+        <button class="btn-reconnect" id="reconnectBtn" type="button" title="Reconnect WebSocket">
+          Reconnect
+        </button>
+      </div>
+    </header>
+
+    <!-- Live Tick Ticker Strip -->
+    <section class="ticker-strip" id="tickerStrip" aria-label="Live Tick Ticker">
+      <!-- Populated by app.js -->
+    </section>
+
+    <!-- Main Dashboard Grid -->
+    <main class="workspace">
+      <!-- Left: Multi-Symbol Watchlist -->
+      <aside class="panel watchlist-panel">
+        <div class="panel-header">
+          <h2>Watchlist</h2>
+          <span class="panel-meta">4 Symbols</span>
+        </div>
+        <div class="watchlist-list" id="watchlistList">
+          <!-- Populated by app.js -->
+        </div>
+
+        <div class="secrets-card">
+          <div class="secrets-title">TrueData / XTS Plug-In</div>
+          <p class="secrets-desc">
+            Add <code>XTS_MARKETDATA_URL</code> or <code>TRUEDATA_WS_URL</code> in Replit Secrets to stream live NSE F&amp;O and MCX ticks.
+          </p>
+          <div class="secrets-status" id="secretsStatusLine">
+            Indian feed: Standby (awaiting secrets)
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center: Lightweight Charts Panel -->
+      <section class="panel chart-panel">
+        <div class="chart-topbar">
+          <div class="active-symbol-info">
+            <div class="symbol-heading">
+              <h2 id="activeSymbolName">BTCUSDT</h2>
+              <span class="source-tag" id="activeSymbolSource">BINANCE</span>
+              <span class="asset-tag" id="activeSymbolAsset">Crypto Spot</span>
+            </div>
+            <div class="live-price-row">
+              <span class="live-price" id="activePrice">--</span>
+              <span class="price-change" id="activeChange">--</span>
+            </div>
+          </div>
+
+          <div class="chart-controls">
+            <div class="segmented" role="group" aria-label="Chart Type">
+              <button class="seg-btn active" data-chart-type="candlestick" type="button">Candles</button>
+              <button class="seg-btn" data-chart-type="line" type="button">Line</button>
+            </div>
+            <div class="segmented" role="group" aria-label="Timeframe">
+              <button class="seg-btn active" data-interval="1m" type="button">1m</button>
+              <button class="seg-btn" data-interval="5m" type="button">5m</button>
+              <button class="seg-btn" data-interval="15m" type="button">15m</button>
+              <button class="seg-btn" data-interval="1h" type="button">1h</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="stats-bar">
+          <div class="stat-item">
+            <span class="stat-label">Session High</span>
+            <span class="stat-value" id="statHigh">--</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Session Low</span>
+            <span class="stat-value" id="statLow">--</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Last Qty</span>
+            <span class="stat-value" id="statQty">--</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Last Tick</span>
+            <span class="stat-value" id="statTime">--</span>
+          </div>
+        </div>
+
+        <div class="chart-stage">
+          <div id="chartContainer" class="chart-container"></div>
+
+          <!-- Placeholder overlay for NIFTY / GOLD when Indian market secrets are not set -->
+          <div id="placeholderOverlay" class="placeholder-overlay hidden">
+            <div class="placeholder-card">
+              <span class="placeholder-badge">PLACEHOLDER FEED</span>
+              <h3 id="placeholderTitle">NIFTY — Indian Market Adapter</h3>
+              <p id="placeholderDesc">
+                Live ticks for NIFTY and GOLD stream automatically once TrueData or XTS credentials are configured in Replit Secrets.
+              </p>
+              <div class="env-list">
+                <code>XTS_MARKETDATA_URL</code>
+                <code>XTS_API_KEY</code>
+                <code>XTS_SECRET_KEY</code>
+                <code>TRUEDATA_WS_URL</code>
+                <code>TRUEDATA_USER</code>
+                <code>TRUEDATA_PASSWORD</code>
+              </div>
+              <p class="placeholder-hint">
+                Normalized tick schema: <code>{ source: "NSE_MCX", symbol, price, quantity, timestamp }</code>
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Live Normalized Tick Tape -->
+      <aside class="panel tape-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Live Tick Tape</h2>
+            <span class="panel-meta" id="tickRateLabel">0 ticks/s</span>
+          </div>
+          <div class="segmented compact" role="group" aria-label="Tape Filter">
+            <button class="seg-btn active" data-tape-filter="active" type="button">Active</button>
+            <button class="seg-btn" data-tape-filter="all" type="button">All</button>
+          </div>
+        </div>
+
+        <div class="tape-head">
+          <span>Time</span>
+          <span>Symbol</span>
+          <span class="num">Price</span>
+          <span class="num">Qty</span>
+        </div>
+        <div class="tape-body" id="tapeBody">
+          <div class="tape-empty">Waiting for live ticks...</div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
