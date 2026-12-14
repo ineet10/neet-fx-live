@@ -97,6 +97,9 @@
   const tapeBody = document.getElementById('tapeBody');
   const tickRateLabel = document.getElementById('tickRateLabel');
 
+  const tickerDom = {};
+  const watchlistDom = {};
+
   function getSymbolMeta(symbol) {
     return SYMBOLS.find((s) => s.symbol === symbol) || SYMBOLS[0];
   }
@@ -118,6 +121,97 @@
     if (!ts) return '--';
     const d = new Date(ts);
     return d.toLocaleTimeString('en-GB', { hour12: false });
+  }
+
+  // Build static DOM shells once so live ticks only patch text/classes without destroying nodes
+  function mountTickerAndWatchlist() {
+    tickerStrip.innerHTML = SYMBOLS.map(
+      (meta) => `
+        <div class="ticker-card ${meta.symbol === state.activeSymbol ? 'active' : ''}" data-symbol="${meta.symbol}">
+          <div class="ticker-card-top">
+            <span class="ticker-symbol">${meta.symbol}</span>
+            <span class="ticker-source ${meta.isPlaceholder ? 'standby' : ''}" data-role="source">${meta.isPlaceholder ? 'AWAITING KEY' : meta.source}</span>
+          </div>
+          <div class="ticker-card-bottom">
+            <span class="ticker-price" data-role="price">--</span>
+            <span class="ticker-delta" data-role="delta">${meta.isPlaceholder ? 'Standby' : '--'}</span>
+          </div>
+        </div>
+      `
+    ).join('');
+
+    watchlistList.innerHTML = SYMBOLS.map(
+      (meta) => `
+        <button class="watchlist-item ${meta.symbol === state.activeSymbol ? 'active' : ''}" data-symbol="${meta.symbol}" type="button">
+          <div class="wl-left">
+            <span class="wl-symbol">${meta.symbol}</span>
+            <span class="wl-desc">${meta.name}</span>
+          </div>
+          <div class="wl-right">
+            <span class="wl-price" data-role="price">--</span>
+            <span class="wl-change" data-role="change">${meta.isPlaceholder ? 'Standby' : 'Live'}</span>
+          </div>
+        </button>
+      `
+    ).join('');
+
+    SYMBOLS.forEach((meta) => {
+      const card = tickerStrip.querySelector(`[data-symbol="${meta.symbol}"]`);
+      tickerDom[meta.symbol] = {
+        card,
+        source: card.querySelector('[data-role="source"]'),
+        price: card.querySelector('[data-role="price"]'),
+        delta: card.querySelector('[data-role="delta"]'),
+      };
+      const item = watchlistList.querySelector(`[data-symbol="${meta.symbol}"]`);
+      watchlistDom[meta.symbol] = {
+        item,
+        price: item.querySelector('[data-role="price"]'),
+        change: item.querySelector('[data-role="change"]'),
+      };
+    });
+  }
+
+  function updateSymbolRow(symbol) {
+    const meta = getSymbolMeta(symbol);
+    const t = state.ticks[symbol];
+    const isStandby = meta.isPlaceholder && !t.price;
+    const pct =
+      t.price !== null && t.openPrice
+        ? ((t.price - t.openPrice) / t.openPrice) * 100
+        : null;
+    const priceDir = t.direction === 'up' ? 'up' : t.direction === 'down' ? 'down' : '';
+    const pctDir = pct !== null ? (pct >= 0 ? 'up' : 'down') : '';
+    const formattedPrice = formatPrice(t.price, meta.decimals);
+    const deltaText = isStandby
+      ? 'Standby'
+      : pct !== null
+      ? `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`
+      : '--';
+
+    const td = tickerDom[symbol];
+    if (td) {
+      td.card.classList.toggle('active', symbol === state.activeSymbol);
+      td.source.textContent = isStandby ? 'AWAITING KEY' : meta.source;
+      td.source.classList.toggle('standby', isStandby);
+      td.price.textContent = formattedPrice;
+      td.price.className = `ticker-price ${priceDir}`;
+      td.delta.textContent = deltaText;
+      td.delta.className = `ticker-delta ${pctDir || priceDir}`;
+    }
+
+    const wd = watchlistDom[symbol];
+    if (wd) {
+      wd.item.classList.toggle('active', symbol === state.activeSymbol);
+      wd.price.textContent = formattedPrice;
+      wd.price.className = `wl-price ${priceDir}`;
+      wd.change.textContent = isStandby ? 'Standby' : pct !== null ? deltaText : 'Live';
+      wd.change.className = `wl-change ${pctDir}`;
+    }
+  }
+
+  function syncActiveHighlights() {
+    SYMBOLS.forEach((meta) => updateSymbolRow(meta.symbol));
   }
 
   // Lightweight Charts setup
@@ -231,6 +325,7 @@
     if (candles.length > 0) {
       chart.timeScale().fitContent();
     }
+    updateSymbolRow(symbol);
     renderActiveSymbolHeader();
   }
 
@@ -267,68 +362,6 @@
       candleSeries.update(updated);
       lineSeries.update({ time: updated.time, value: updated.close });
     }
-  }
-
-  // Renderers
-  function renderTickerAndWatchlist() {
-    tickerStrip.innerHTML = SYMBOLS.map((meta) => {
-      const t = state.ticks[meta.symbol];
-      const isActive = meta.symbol === state.activeSymbol;
-      const isStandby = meta.isPlaceholder && !t.price;
-      const pct =
-        t.price !== null && t.openPrice
-          ? ((t.price - t.openPrice) / t.openPrice) * 100
-          : null;
-      const dirClass =
-        pct !== null ? (pct >= 0 ? 'up' : 'down') : t.direction === 'up' ? 'up' : t.direction === 'down' ? 'down' : '';
-      const deltaText = isStandby
-        ? 'Standby'
-        : pct !== null
-        ? `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`
-        : '--';
-
-      return `
-        <div class="ticker-card ${isActive ? 'active' : ''}" data-symbol="${meta.symbol}">
-          <div class="ticker-card-top">
-            <span class="ticker-symbol">${meta.symbol}</span>
-            <span class="ticker-source ${isStandby ? 'standby' : ''}">${isStandby ? 'AWAITING KEY' : meta.source}</span>
-          </div>
-          <div class="ticker-card-bottom">
-            <span class="ticker-price ${t.direction === 'up' ? 'up' : t.direction === 'down' ? 'down' : ''}">${formatPrice(t.price, meta.decimals)}</span>
-            <span class="ticker-delta ${dirClass}">${deltaText}</span>
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    watchlistList.innerHTML = SYMBOLS.map((meta) => {
-      const t = state.ticks[meta.symbol];
-      const isActive = meta.symbol === state.activeSymbol;
-      const isStandby = meta.isPlaceholder && !t.price;
-      const pct =
-        t.price !== null && t.openPrice
-          ? ((t.price - t.openPrice) / t.openPrice) * 100
-          : null;
-      const dirClass = pct !== null ? (pct >= 0 ? 'up' : 'down') : '';
-      const subText = isStandby
-        ? 'Standby'
-        : pct !== null
-        ? `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`
-        : 'Live';
-
-      return `
-        <button class="watchlist-item ${isActive ? 'active' : ''}" data-symbol="${meta.symbol}" type="button">
-          <div class="wl-left">
-            <span class="wl-symbol">${meta.symbol}</span>
-            <span class="wl-desc">${meta.name}</span>
-          </div>
-          <div class="wl-right">
-            <span class="wl-price ${t.direction === 'up' ? 'up' : t.direction === 'down' ? 'down' : ''}">${formatPrice(t.price, meta.decimals)}</span>
-            <span class="wl-change ${dirClass}">${subText}</span>
-          </div>
-        </button>
-      `;
-    }).join('');
   }
 
   function renderActiveSymbolHeader() {
@@ -373,7 +406,7 @@
     }
 
     tapeBody.innerHTML = rows
-      .slice(0, 60)
+      .slice(0, 40)
       .map((row) => {
         const meta = getSymbolMeta(row.symbol);
         const dirClass = row.direction === 'up' ? 'up' : row.direction === 'down' ? 'down' : '';
@@ -389,10 +422,33 @@
       .join('');
   }
 
+  // Throttled UI flush so high-frequency tick bursts keep the browser responsive
+  const dirtySymbols = new Set();
+  let tapeDirty = false;
+  let flushTimer = null;
+
+  function scheduleFlush() {
+    if (flushTimer) return;
+    flushTimer = setTimeout(() => {
+      flushTimer = null;
+      for (const sym of dirtySymbols) {
+        updateSymbolRow(sym);
+      }
+      if (dirtySymbols.has(state.activeSymbol)) {
+        renderActiveSymbolHeader();
+      }
+      dirtySymbols.clear();
+      if (tapeDirty) {
+        tapeDirty = false;
+        renderTape();
+      }
+    }, 250);
+  }
+
   function selectSymbol(symbol) {
     if (state.activeSymbol === symbol) return;
     state.activeSymbol = symbol;
-    renderTickerAndWatchlist();
+    syncActiveHighlights();
     renderActiveSymbolHeader();
     renderTape();
     loadChartData(symbol, state.interval);
@@ -434,16 +490,14 @@
       source: tick.source,
       direction: t.direction,
     });
-    if (state.tape.length > 150) state.tape.pop();
+    if (state.tape.length > 120) state.tape.pop();
 
     updateLiveCandle(tick);
-    renderTickerAndWatchlist();
-    if (sym === state.activeSymbol) {
-      renderActiveSymbolHeader();
-    }
+    dirtySymbols.add(sym);
     if (state.tapeFilter === 'all' || sym === state.activeSymbol) {
-      renderTape();
+      tapeDirty = true;
     }
+    scheduleFlush();
   }
 
   function handleFeedStatus(payload) {
@@ -525,7 +579,6 @@
     });
 
     ws.addEventListener('error', () => {
-      // 'close' event will fire right after and schedule reconnect
       setWsStatus('disconnected', 'Connection Error');
     });
   }
@@ -580,7 +633,7 @@
 
   // Boot
   initChart();
-  renderTickerAndWatchlist();
+  mountTickerAndWatchlist();
   renderActiveSymbolHeader();
   loadChartData(state.activeSymbol, state.interval);
   connectWebSocket();
