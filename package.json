@@ -1,0 +1,26 @@
+{
+  "name": "neet-fx-live",
+  "version": "1.0.0",
+  "description": "Open-source real-time multi-asset market analytics engine and WebSocket data relay",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [
+    "market-data",
+    "websocket",
+    "trading",
+    "analytics",
+    "lightweight-charts",
+    "binance",
+    "nse",
+    "mcx"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "lightweight-charts": "^4.2.3",
+    "ws": "^8.18.0"
+  }
+}
